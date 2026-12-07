@@ -56,7 +56,9 @@ analyze() {
   rm -rf "$stage"/*
   mkdir -p "$stage/mid" "$stage/out"
   cp "$file" "$stage/orig" || return
-  if ! $pybin2 $adscan --apply $1 --out "$stage/mid/$name" "$file"; then
+  # --sanitize: strip invisible characters / fold disguised letters in what is kept,
+  # so subcleaner's literal rules (English, global) see what a viewer sees
+  if ! $pybin2 $adscan --apply --sanitize $1 --out "$stage/mid/$name" "$file"; then
     echo -e "\033[0;31madscan did not produce a result (see above); nothing will be installed. 'F' forces, 'q' quits.\033[0m"
     return
   fi

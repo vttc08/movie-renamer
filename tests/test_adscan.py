@@ -222,9 +222,8 @@ DIALOGUE = [
 DIALOGUE_WARN_OK = [
     ("法律禁止商业捕鲸",), ("严禁散布谣言",), ("把下载地址发给我",), ("公司在招聘翻译",),
     ("扫一扫这个二维码就能获取优惠",), ("他带了一群 30000 人的军队",), ("官网：没有",),
-    ("请把双语字幕打开。",), ("我住在 101.co 房间",), ("他说 1985.Me 和我",), ("房间号 101。TV 开着",),
-    ("我在2018. Live 演唱会上见过他",), ("后期：我们再说",), ("字幕：打开",), ("协调：好的",), ("监制：明天到",), ("她在影院扫了二维码。",), ("你看了最新那部电影的发布会吗",), ("这首歌首发于1999年",), ("{\\3c&Hd90c15&}九龙煮夫 倾情奉献",), ("更多精彩今晚六点登陆www.Freeolive.com", "log on to www.Freeolive.Com tonight"),
-    ("不 需要说明的是 登录我们的官网TheSimpsons.com",),
+    ("请把双语字幕打开。",), ("他说 1985.Me 和我",), ("房间号 101。TV 开着",),
+    ("我在2018. Live 演唱会上见过他",), ("后期：我们再说",), ("字幕：打开",), ("协调：好的",), ("监制：明天到",), ("她在影院扫了二维码。",), ("你看了最新那部电影的发布会吗",), ("这首歌首发于1999年",), ("{\\3c&Hd90c15&}九龙煮夫 倾情奉献",),
     ("关注我们的微信和微博账号哦", "Be sure to follow us on Kinterest and Critter!"),
 ]
 
@@ -243,10 +242,27 @@ def test_dialogue_with_ad_like_words_is_only_warned():
 
 
 def test_ad_cue_keeps_its_in_story_lines():
-    after, _, _ = one("登录我们的官网 (新片首发243.net)", "For details, log on to TheSimpsons.com.")
-    assert after == ["登录我们的官网", "For details, log on to TheSimpsons.com."]
-    after, _, _ = one("No! For details, log on to TheSimpsons.com.", "登录我们的官网TheSimpsons.com", "(243.net)")
-    assert after == ["No! For details, log on to TheSimpsons.com.", "登录我们的官网TheSimpsons.com"]
+    after, _, _ = one("登录我们的官网 (新片首发243.net)", "For details, call us tonight.")
+    assert after == ["登录我们的官网", "For details, call us tonight."]
+
+
+# Policy (2026-12): every address is cut, in-story ones included; only the line
+# (or bracket / trailing segment) that holds it, never the rest of the cue.
+IN_STORY_DOMAINS = [
+    ("Preferably to the Gap, but I will", "also take Amazon.com or OfficeMax."),
+    ("For the main event, log on to", "www.FreeOlive.com tonight at 6 p.m."),
+    ("更多精彩今晚六点登陆www.Freeolive.com", "log on to www.Freeolive.Com tonight"),
+    ("不 需要说明的是 登录我们的官网TheSimpsons.com",), ("Yeah, so, just pull up", "pizzabythedozen.Com."),
+    ("我住在 101.co 房间",), ("DoctorKnockers@aol.com.",),
+]
+
+
+def test_in_story_domains_are_cut_but_only_their_line():
+    for cue in IN_STORY_DOMAINS:
+        after, purged, _ = one(*cue)
+        assert purged and not _left_reads_as_ad(after), (cue, after)
+        if len(cue) == 2 and "Preferably" in cue[0]:
+            assert after == [cue[0]], after
 
 
 def test_conf_name_hit_does_not_pull_in_neighbours():
@@ -416,6 +432,321 @@ def test_chinese_conf_leaves_dialogue_alone():
                  "social security number 669547311?", "Margaery Tyrell.", "etc. cc me later", "宋氏家族的人",
                  "Get me the .cc file."]:
         assert not _conf_hits(text), text
+
+
+# ---------------------------------------------------------------- English
+
+EN_ADS = [
+    "Downloaded from YTS.MX",
+    "Support us and become VIP member to remove all ads from www.OpenSubtitles.org",
+    "Advertise your product or brand here contact www.OpenSubtitles.org today",
+    "Watch free movies at movies123.to",
+    "Sync and corrections by n17t01 www.addic7ed.com",
+    "Get 70% off NordVPN at nordvpn.com/deal",
+    "Please rate this subtitle at www.osdb.link/abc12",
+    "Official YIFY movies site: YTS.AG",
+    "Join our Telegram @freemovieshd for new releases",
+    "Visit bestfreestreams.net for more movies",
+    "Stream every new movie free at hdfilmz.cc",
+    "Subtitles by explosiveskull",
+]
+_CYR = str.maketrans("aceopxyiABCEHKMOPTXsj", "\u0430\u0441\u0435\u043e\u0440\u0445\u0443\u0456\u0410\u0412\u0421"
+                     "\u0415\u041d\u041a\u041c\u041e\u0420\u0422\u0425\u0455\u0458")
+_SMALL = dict(zip("abcdefghijklmnoprstuvwyz", "\u1d00\u0299\u1d04\u1d05\u1d07\ua730\u0262\u029c\u026a\u1d0a"
+                  "\u1d0b\u029f\u1d0d\u0274\u1d0f\u1d18\u0280\ua731\u1d1b\u1d1c\u1d20\u1d21\u028f\u1d22"))
+
+
+def _mathbold(s):
+    return "".join(chr(0x1D400 + ord(c) - 65) if "A" <= c <= "Z" else chr(0x1D41A + ord(c) - 97) if "a" <= c <= "z"
+                   else chr(0x1D7CE + ord(c) - 48) if "0" <= c <= "9" else c for c in s)
+
+
+EN_TRANSFORMS = {
+    "plain": lambda s: s,
+    "cyrillic": lambda s: s.translate(_CYR),
+    "zero-width": lambda s: re.sub(r"(?<=\w)(?=\w)", "\u200b", s),
+    "fullwidth": lambda s: "".join(chr(ord(c) + 0xFEE0) if "!" <= c <= "~" else c for c in s),
+    "math-bold": _mathbold,
+    "letter-spaced": lambda s: " ".join(s),
+    "spoken-dot": lambda s: s.replace(".", " dot "),
+    "bracket-dot": lambda s: s.replace(".", "[.]"),
+    "leet": lambda s: s.translate(str.maketrans("oOeEiIaAsS", "0033114455")),
+    "empty-tags": lambda s: re.sub(r"(?<=\w)(?=\w)", "<i></i>", s),
+    "hidden-decoys": lambda s: re.sub(r"(\w)(\w)", r"\1{\\alpha&HFF&}x{\\alpha&H00&}\2", s),
+    "rlo": lambda s: "\u202e" + s[::-1] + "\u202c",
+    "small-caps": lambda s: "".join(_SMALL.get(c, c) for c in s),
+    "dashed-letters": lambda s: re.sub(r"(?<=\w)(?=\w)", "-", s),
+    "strike-marks": lambda s: "".join(c + ("\u0336" if c.isalpha() and i % 3 == 0 else "") for i, c in enumerate(s)),
+}
+
+
+def _left_reads_as_ad(lines):
+    """Whatever survived still carries an address, brand or ad phrase."""
+    return lines is not None and any(h.rule.strong or h.rule.category == "domain"
+                                     for l in lines for h in adscan.scan_line(RULES, l, 0))
+
+
+def test_english_ads_survive_no_readable_obfuscation():
+    for ad in EN_ADS:
+        for name, f in EN_TRANSFORMS.items():
+            after, purged, _ = one(f(ad))
+            assert purged and not _left_reads_as_ad(after), (name, ad, after)
+
+
+def test_english_ad_split_over_two_cues():
+    for a, b in [("Downloaded from", "YTS.MX"), ("Visit bestfreestreams.net", "for more movies"),
+                 ("Watch free", "movies at movies123.to"), ("Please rate this subtitle", "www.osdb.link/abc12")]:
+        after, purged, _ = run((a,), (b,))
+        assert not _left_reads_as_ad(after[0]) and not _left_reads_as_ad(after[1]), (a, b, after)
+
+
+EN_DIALOGUE = [  # from the library (run-on sentences, Spanish, names) and common speech
+    "Oh, no, that's Will.i.am.", "and you've got the job.To be honest", "I'm done with drugs.Me neither.",
+    "There's a WhatsApp group and--", "...every WhatsApp group.", "and downloaded from each IP\naddress in and around Salem.",
+    "\u00a1Hola, amigo! Come on! \u00a1V\u00e9monos!", "Caf\u00e9 au lait for S\u00f8ren in \u0141\u00f3d\u017a.",
+    "n\u01d0 h\u01ceo, that's how you say it.", "6  5  4  3  2  1", "T H E  S I M P S O N S", "A A A A A A",
+    "Send me an e-mail.", "I watch everything with subtitles on.", "We stream the game online tonight.",
+    "Free movies? At this hour?", "Join us for dinner on Sunday.", "Follow me on the way out.",
+    "The dot-com bubble burst in 2000.", "I'll text you the address.", "It's 100% off the record.",
+    "Take the 101 to the 405.", "He scored 1337 points.", "Ripped by a bear, they said.",
+    "Translation: he's not coming.", "My subtitles are in Spanish.",
+]
+
+
+def test_english_dialogue_is_not_cut():
+    for text in EN_DIALOGUE:
+        after, purged, _ = one(*text.split("\n"))
+        assert not purged, (text, after)
+
+
+# ---------------------------------------------------------------- obfuscation signal / sanitizer
+
+def _kinds(line):
+    return {k for k, _, _ in adscan.obfuscations(line)}
+
+
+def test_obfuscation_signals():
+    assert _kinds("Visit best\u200bfree.net") == {"invisible-in-word"}
+    assert _kinds("Visit b\u0435stfree.net") == {"lookalike"}                       # Cyrillic e
+    assert _kinds("free {\\alpha&HFF&}movies") == {"hidden-text"}
+    assert _kinds("<font size=0>x</font>243.net") == {"hidden-text"}
+    assert _kinds("243.{}net") == {"empty-override"}
+    assert _kinds("\u202eten.342") == {"bidi-override"}
+    assert _kinds("n\u0336et") == {"combining"}
+    assert _kinds("\U0001d42f\U0001d422\U0001d42c\U0001d422\U0001d42d") == {"lookalike"}  # math bold "visit"
+
+
+def test_ordinary_text_has_no_obfuscation_signal():
+    for line in ["\u200e你好", "\u202aDr. Smith\u202c：你好", "什\u200b\u200b么",
+                 "\u00a1Hola!", "Caf\u00e9 S\u00f8ren \u0141\u00f3d\u017a", "n\u01d0 h\u01ceo", "e\u0301t\u00e9",
+                 "<font size=\"16\">Hello</font>", "{\\fs16}{\\c&HFFFFFF&}Hello", "{\\an8}Top", "\u2460 \u2461",
+                 "T H E  S I M P S O N S", "\U0001f468\u200d\U0001f469\u200d\U0001f467", "\u05e9\u05dc\u05d5\u05dd \u202b\u05d0\u202c"]:
+        assert not _kinds(line), (line, _kinds(line))
+
+
+def test_obfuscation_turns_a_plain_domain_into_an_ad():
+    after, purged, _ = one("Visit b\u0435stfreestreams.to")
+    assert purged and after is None
+    _, purged, warned = one("Visit bestfreestreams.to")        # plain letters, word-like TLD: only warned
+    assert not purged and warned
+
+
+def test_font_size_16_is_not_hidden_text():
+    assert adscan.normalise('<font size="16">243.net</font>').text == "243.net"
+
+
+def test_sanitize_line_is_display_preserving():
+    s = lambda l, **k: adscan.sanitize_line(l, **k)[0]
+    assert s("open\u200bsub\u2060titles") == "opensubtitles"
+    assert s("www.\u043epensubtitles.\u043erg") == "www.opensubtitles.org"
+    assert s("\u0421\u043e\u043c Le\u0443n") == "\u0421\u043e\u043c Leyn"          # pure Cyrillic word kept
+    assert s("Caf\u00e9 S\u00f8ren \u0141\u00f3d\u017a \u00a1Hola! n\u01d0") == "Caf\u00e9 S\u00f8ren \u0141\u00f3d\u017a \u00a1Hola! n\u01d0"
+    assert s("cafe\u0301") == "cafe\u0301"                                           # an accent: left as written
+    assert s("n\u0336e\u0336t") == "net"
+    assert s("\U0001d418\U0001d413\U0001d412.\U0001d40c\U0001d417") == "YTS.MX"
+    assert s("\uff39\uff34\uff33.mx") == "YTS.mx" and s("\uff23\uff25\uff2f很忙") == "\uff23\uff25\uff2f很忙"
+    assert s("\u1d0f\u1d1c\u0280 site") == "our site"
+    assert s("{\\fs16}{\\c&HFFFFFF&}{\\an8}<font size=\"16\" color=#fff><i>Hi</i></font>") == \
+        "{\\fs16}{\\c&HFFFFFF&}{\\an8}<font size=\"16\" color=#fff><i>Hi</i></font>"
+    for styled in ["243.{\\alpha&HFF&}net", "{\\fs0\\c&H00&}x", "<font size=0 color=red>x</font>",
+                   "One <font size=\"1\">word</font>.", "{\\t(0,800,\\alpha&HFF&)}Goodbye."]:
+        assert s(styled) == styled, styled          # styling is never rewritten; the scan judges hidden text
+    assert s("Y<i></i>TS<b> </b>.MX") == "YTS .MX" and s("243.{}net") == "243.net"
+    assert s("\u200e你好\u202aA\u202c") == "你好A"
+    assert s("\u05e9\u202b\u05d0\u202c", keep_bidi=True) == "\u05e9\u202b\u05d0\u202c"
+    assert s("\U0001f468\u200d\U0001f469 \u2764\ufe0f") == "\U0001f468\u200d\U0001f469 \u2764\ufe0f"
+    assert s("\u200b") == "\u200b"                                                # nothing visible left: unchanged
+    assert s("a\u3164b\u2003c") == "a b c"
+    assert s("bad\u0085codepage") == "bad\u0085codepage"                          # C1: an encoding problem
+
+
+def test_sanitize_cli_reports_and_rewrites_only_with_the_flag():
+    srt = "1\n00:00:01,000 --> 00:00:02,000\n\u200e你好\n\n2\n00:00:03,000 --> 00:00:04,000\nLe\u0443n\n\n"
+    status, out = _apply(srt.encode(), name="x.en.srt")
+    assert status == 0 and out == srt.encode()
+    status, out = _apply(srt.encode(), name="x.en.srt", args=("--sanitize",))
+    assert status == 0 and out.decode().rstrip("\n") == srt.replace("\u200e", "").replace("\u0443", "y").rstrip("\n")
+
+
+# ---------------------------------------------------------------- round-3 review (Codex, Opus)
+
+def _run_timed(*cues):
+    """cues: (start_seconds, [lines]); each lasts 2 s."""
+    def ts(t):
+        return f"00:{int(t) // 60:02d}:{int(t) % 60:02d},000"
+    doc = adscan.Document([], [adscan.Cue(str(k + 1), f"{ts(t)} --> {ts(t + 2)}", list(lines), no=k + 1)
+                               for k, (t, lines) in enumerate(cues)], False)
+    adscan.scan_document(doc, RULES)
+    return [None if c.removed else c.lines for c in doc.cues]
+
+
+def test_cues_a_minute_apart_do_not_corroborate_each_other():
+    assert _run_timed((60, ["Start at the red dot to your left."]), (120, ["Visit us."])) == \
+        [["Start at the red dot to your left."], ["Visit us."]]
+    after = _run_timed((60, ["I ordered it on Amazon.com."]), (120, ["Come visit us, Grandma."]), (180, ["I miss you."]))
+    assert after[1:] == [["Come visit us, Grandma."], ["I miss you."]], after
+
+
+def test_back_to_back_split_ad_is_still_combined():
+    after = _run_timed((60, ["Watch free"]), (62, ["movies at movies123.to"]))
+    assert after == [None, None], after
+
+
+def test_pinyin_dian_is_not_a_dot_in_english_and_does_not_crash():
+    after, purged, _ = one("The median nerve is the nervus medianus.")
+    assert not purged
+
+
+def test_ideographic_full_stop_before_a_space_ends_a_sentence():
+    _, purged, _ = one("按 B。 App 会重启。")
+    assert not purged
+
+
+def test_short_technical_greek_is_neither_folded_nor_contagious():
+    after, _, _ = one("Say H\u03b1.", "Amazon.com")
+    assert after == ["Say H\u03b1."], after
+    after, _, _ = run(("Subtitles by Jane.",), ("Say H\u03b1.",), ("We are ready.",))
+    assert after == [None, ["Say H\u03b1."], ["We are ready."]], after
+    for line in ["Say H\u03b1.", "Give him 5\u03bcg of epinephrine.", "给他注射 5\u03bcg 肾上腺素",
+                 "The p-value is \u03c32 squared.", "Give him 5\u00b5g now."]:
+        assert adscan.sanitize_line(line)[0] == line, line
+
+
+def test_sanitizer_keeps_accents_variants_and_keycaps():
+    for line in ["\u1ecd\u0301", "葛\U000e0100", "Press 1\ufe0f\u20e3 now", "Press 1\u20e3 now"]:
+        assert adscan.sanitize_line(line)[0] == line, ascii(line)
+    for line in ["o\u0323\u0301", "The mean is x\u0304.", "<font face=\"Display x\u0304\">a</font>"]:
+        assert adscan.sanitize_line(line)[0] == line, ascii(line)
+
+
+def test_trailing_address_keeps_the_sentence_and_its_closing_tag():
+    assert one("I will never give in. Amazon.com")[0] == ["I will never give in."]
+    assert one("<i>We made it. Amazon.com</i>")[0] == ["<i>We made it.</i>"]
+
+
+def test_sanitize_never_turns_dialogue_into_a_timing_line():
+    srt = ("1\n00:00:01,000 --> 00:00:02,000\n00:05:00,000 \u200b--> 00:05:03,000\nThat is what the screen said.\n\n"
+           "2\n00:00:03,000 --> 00:00:04,000\nOkay.\n\n")
+    status, out = _apply(srt.encode(), name="x.en.srt", args=("--sanitize",))
+    doc = adscan.parse_srt(out.decode())
+    assert status == 0 and len(doc.cues) == 2 and doc.cues[0].timing.startswith("00:00:01"), out
+
+
+def test_credit_cue_border_lines_go_with_the_credit():
+    after, purged, _ = one("<font color=#38B0DE>----------------------------",
+                           "本論壇字幕僅翻譯交流學習之用",
+                           "禁止任何商業用途否則後果自負",
+                           "----------------------------</font>")
+    assert purged and after is None, after
+
+
+REDTEAM_EN = {   # own round-3 attempts at readable English addresses
+    "spaced-real-dot": [["Visit bestfreestreams . net for more"]],
+    "spaced-tld": [["Visit bestfreestreams.n e t"]],
+    "reprisal-en": [["We should go (bestfreestreams.ne t)"]],
+    "comma-dot": [["Visit bestfreestreams,net"]],
+    "new-tld": [["freeflix.stream"]],
+    "shortener": [["Get it at is.gd/fr33"]], "shortener2": [["rb.gy/x7k2p"]], "goo.gl": [["goo.gl/abc12"]],
+    "line-split-dot": [["Visit bestfreestreams", ".net for more movies"]],
+    "line-split-dot2": [["Visit bestfreestreams.", "net"]],
+    "one-letter-per-cue": [[c] for c in "freeflix.net"],
+    "handle-ig": [["Follow @freeflixhd on Instagram"]], "handle-alone": [["IG: @freeflixhd"]],
+    "discord-code": [["discord: gg/freeflix"]], "email-ad": [["Contact: ads@freeflix.stream"]],
+    "ip-bare": [["Watch free at 185.22.33.4"]],
+}
+
+
+def test_own_red_team_english_addresses_are_cut():
+    for name, cues in REDTEAM_EN.items():
+        after, _, _ = run(*[tuple(c) for c in cues])
+        assert not any(_left_reads_as_ad(a) for a in after), (name, after)
+    assert one("We should go (bestfreestreams.ne t)")[0] == ["We should go"]
+
+
+def test_sentence_breaks_are_not_joined_into_addresses():
+    for cues in [(("I'm just asking you for",), ("one more chance, Mary.",), ("one more chance, Mary.", "求你")),
+                 (("我在听。",), ("{\\r原文字幕}One... Can I call someone?",)),
+                 (("它就是这样.",), ("Man/Boy Love的首字母",)),
+                 (("Wait...",), ("one more thing.",)), (("Done.",), ("Net profit is up.",))]:
+        _, purged, _ = run(*cues)
+        assert not purged, cues
+
+
+# ---------------------------------------------------------------- round-3 verification (Codex, Opus)
+
+def test_a_trim_never_exposes_a_timing_line():
+    srt = ("1\n00:00:01,000 --> 00:00:02,000\n(Amazon.com) 00:05:00,000 --> 00:05:03,000\nThat is what the screen said.\n\n"
+           "2\n00:06:00,000 --> 00:06:01,000\nOkay.\n\n")
+    status, out = _apply(srt.encode(), name="x.en.srt", args=("--sanitize",))
+    doc = adscan.parse_srt(out.decode())
+    assert status == 0 and [c.timing[:12] for c in doc.cues] == ["00:00:01,000", "00:06:00,000"], out
+
+
+def test_joins_and_escalation_respect_time():
+    after = _run_timed((1, ["It was income after tax."]), (61, ["net profit fell again."]), (121, ["Stay safe."]))
+    assert after == [["It was income after tax."], ["net profit fell again."], ["Stay safe."]], after
+    after = _run_timed((1, ["Instagram: @alice"]), (61, ["I downloaded it from my phone."]), (121, ["Come home."]))
+    assert after[1:] == [["I downloaded it from my phone."], ["Come home."]], after
+
+
+def test_disguise_evidence_must_share_the_line():
+    after, purged, _ = one("She said o\u0323\u0336.", "I downloaded it from the archive.")
+    assert not purged, after
+
+
+def test_run_on_sentences_and_units_are_not_addresses():
+    for line in ["Give her 10 fl.oz/day.", "按 B。App 会重启。", "Wait,Link!", "I said no.Shop is closed.",
+                 "It's over.Net result: nothing.", "Sure,top it off.", "Well,net profit is up.", "Yeah,club soda.",
+                 "He went quiet . online, he was loud.", "approx.km/hr",
+                 "I downloaded it from the archive for version 2.10.300.1 yesterday."]:
+        _, purged, _ = one(line)
+        assert not purged, line
+
+
+def test_technical_greek_and_marks_are_left_alone():
+    for line in ["The marker is TNF\u03b1.", "IFN\u03b3 levels", "PPAR\u03b3 agonist", "The mean is x\u0304."]:
+        assert adscan.sanitize_line(line)[0] == line, ascii(line)
+        assert not _kinds(line), ascii(line)
+
+
+def test_trim_keeps_by_sentences_and_nested_tags():
+    assert one("By the way, I still love you. Amazon.com")[0] == ["By the way, I still love you."]
+    assert one('<font color="red"><font size="14">We made it. Amazon.com</font></font>')[0] == \
+        ['<font color="red"><font size="14">We made it.</font></font>']
+
+
+def test_second_verification_cases():
+    after, _, _ = one("I remember yesterday.", "Watch free movies downloaded from our channel.",
+                      '<font size="1">I miss my family.</font>')
+    assert after == ["I remember yesterday.", '<font size="1">I miss my family.</font>'], after
+    assert one("It was income after tax.", "net profit fell again.")[1] is False
+    after = _run_timed((121, ["It was income after tax."]), (1, ["net profit fell again."]), (181, ["Okay."]))
+    assert after == [["It was income after tax."], ["net profit fell again."], ["Okay."]], after
+    for line in ["The pump displaces 12 cu.in/rev.", "选 12。App 会重启。"]:
+        assert not one(line)[1], line
+    assert adscan.sanitize_line("Give her 1.5\u03bcg now.")[0] == "Give her 1.5\u03bcg now."
+    assert one("By noon. Amazon.com")[0] == ["By noon."]
+    assert one("<i>Keep this (Amazon.com</i>)", "Please.")[0] == ["<i>Keep this</i>", "Please."]
 
 
 if __name__ == "__main__":
