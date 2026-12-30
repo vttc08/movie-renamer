@@ -39,12 +39,24 @@ is_missing_value() {
 }
 
 lang_label() {
-  case "$1" in
+  local lang="$1" primary="${1%%-*}"
+  primary=${primary,,}
+  case "$primary" in
     en) echo "English" ;;
     zh) echo "Chinese" ;;
     mul) echo "Chinese & English" ;;
-    *) echo "Unknown" ;;
+    ""|null|und) echo "Unknown" ;;
+    *) echo "$lang" ;;
   esac
+}
+
+normalize_language() {
+  local lang_ietf="${1:-}" lang="${2:-}"
+  if ! is_missing_value "$lang_ietf"; then
+    lang="$lang_ietf"
+  fi
+  is_missing_value "$lang" && lang="und"
+  printf '%s' "${lang_idx_map[$lang]:-$lang}"
 }
 
 default_track_name() {
@@ -136,10 +148,9 @@ audio_subtitle_opts=()
 
 for idx in $audio_track_idx $subtitle_track_idx; do
   track_type=$(get_track_property "$idx" "type")
-  lang=$(get_track_property "$idx" "properties.language_ietf")
-  is_missing_value "$lang" && lang=$(get_track_property "$idx" "properties.language")
-  lang=${lang_idx_map[$lang]:-$lang}
-  is_missing_value "$lang" && lang="und"
+  lang_ietf=$(get_track_property "$idx" "properties.language_ietf")
+  legacy_lang=$(get_track_property "$idx" "properties.language")
+  lang=$(normalize_language "$lang_ietf" "$legacy_lang")
   name=$(get_track_property "$idx" "properties.track_name")
   is_missing_value "$name" && name=$(default_track_name "$track_type" "$lang" "$idx")
   audio_subtitle_opts+=(--language "$idx:$lang" --track-name "$idx:$name")
@@ -149,10 +160,9 @@ done
 [[ -z $subtitle_track_idx ]] && audio_subtitle_opts+=("--no-subtitles")
 
 disp_dim=$(get_track_property 0 "properties.display_dimensions")
-video_lang=$(get_track_property 0 "properties.language_ietf")
-is_missing_value "$video_lang" && video_lang=$(get_track_property 0 "properties.language")
-video_lang=${lang_idx_map[$video_lang]:-$video_lang}
-is_missing_value "$video_lang" && video_lang="und"
+video_lang_ietf=$(get_track_property 0 "properties.language_ietf")
+video_legacy_lang=$(get_track_property 0 "properties.language")
+video_lang=$(normalize_language "$video_lang_ietf" "$video_legacy_lang")
 video_opts=(--language 0:"$video_lang")
 [[ -n $disp_dim && $disp_dim != "null" ]] && video_opts+=(--display-dimensions 0:"$disp_dim")
 track_order="${track_order_pre[*]}${track_order_extra}"
