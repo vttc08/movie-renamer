@@ -11,6 +11,7 @@ from colorama import Fore, Back, Style
 import configparser
 import argparse
 import base64
+from pathlib import Path
 
 parser = argparse.ArgumentParser(description='Rename the movie directory and subtitle files.')
 parser.add_argument('directory', nargs='?', default='default', help='Directory to rename or change date')
@@ -44,8 +45,14 @@ elif dir.split('/')[2] == "data3":
 # movie_dir = os.getenv('MOVIE_PATH')
 
 # loading configuration file
+config_path = Path(__file__).resolve().parent / 'conf.ini'
 config = configparser.ConfigParser()
-config.read('conf.ini', encoding='utf-8')
+with config_path.open(encoding='utf-8') as config_file:
+    config.read_file(config_file)
+
+if 'Movie Naming' not in config:
+    raise ValueError(f'Missing [Movie Naming] section in {config_path}')
+
 movie_conf = config['Movie Naming']
 
 small_name = movie_conf['small_name']
